@@ -445,6 +445,16 @@
     .choice input { accent-color: var(--green-light); }
     .consent { display: flex !important; }
     .form-note { color: var(--green-light); font-size: 13px; }
+    .order-items-block { grid-column: 1 / -1; margin: 8px 0 18px; padding: 18px; background: #fffaf1; border: 1px solid var(--line); border-radius: 10px; }
+    .order-items-block h3 { margin-bottom: 6px; }
+    .order-help, #order-total-note { color: var(--muted); font-size: 13px; }
+    .order-item-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(90px, .7fr) auto; align-items: end; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .order-item-row label { margin: 0; }
+    .remove-order-item { margin-bottom: 15px; padding: 9px 12px; color: #8b2d20; background: #fff; border: 1px solid #d9aaa2; border-radius: 6px; cursor: pointer; }
+    .order-total { margin-top: 16px; padding: 15px; background: #edf3e8; border-radius: 8px; }
+    .order-total > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; color: var(--green); }
+    .order-total strong { font-size: 23px; }
+    .order-total p { margin: 5px 0 0; }
 
     .contact-section { background: var(--cream); }
 
@@ -571,6 +581,11 @@
         scroll-behavior: auto !important;
         transition: none !important;
       }
+    }
+    @media (max-width: 600px) {
+      .order-item-row { grid-template-columns: 1fr 1fr; }
+      .order-item-row label:first-child { grid-column: 1 / -1; }
+      .remove-order-item { margin: 0 0 15px; }
     }
   </style>
 </head>
@@ -737,15 +752,39 @@
               </select>
             </label>
             <label>Preferred date<input name="date" type="date"></label>
-            <label>Number of guests / portions<input name="quantity" type="number" min="1" value="1" required></label>
-            <label>Select food
-              <select name="food" required>
-                <option value="">Choose a meal</option>
-                <option>Matooke &amp; beef</option><option>Chicken luwombo</option>
-                <option>Fish &amp; matooke</option><option>Ugandan rolex</option>
-                <option>Katogo</option><option>Soft drinks</option><option>Other / discuss with restaurant</option>
-              </select>
-            </label>
+            <div class="order-items-block">
+              <h3>Choose your food and quantities</h3>
+              <p class="order-help">Add one or more items. The total updates automatically as you change the meals or quantities.</p>
+              <div id="order-items">
+                <div class="order-item-row">
+                  <label>Food / drink
+                    <select class="order-food" required>
+                      <option value="">Choose an item</option>
+                      <option value="Matooke &amp; beef" data-price="35000">Matooke &amp; beef — UGX 35,000</option>
+                      <option value="Chicken luwombo" data-price="55000">Chicken luwombo — UGX 55,000</option>
+                      <option value="Fish &amp; matooke" data-price="45000">Fish &amp; matooke — UGX 45,000</option>
+                      <option value="Ugandan rolex" data-price="20000">Ugandan rolex — UGX 20,000</option>
+                      <option value="Katogo" data-price="25000">Katogo — UGX 25,000</option>
+                      <option value="Soft drinks" data-price="20000">Soft drinks — UGX 20,000</option>
+                      <option value="Beer" data-price="30000">Beer — UGX 30,000</option>
+                      <option value="Wine" data-price="45000">Wine — UGX 45,000</option>
+                      <option value="Other / price to be confirmed" data-price="">Other / price to be confirmed</option>
+                    </select>
+                  </label>
+                  <label>Quantity
+                    <input class="order-quantity" type="number" min="1" step="1" value="1" required>
+                  </label>
+                  <button class="remove-order-item" type="button" aria-label="Remove this item" title="Remove item">Remove</button>
+                </div>
+              </div>
+              <button class="button-secondary" id="add-order-item" type="button">+ Add another item</button>
+              <div class="order-total" aria-live="polite">
+                <div><span>Estimated subtotal</span><strong id="order-total">UGX 0</strong></div>
+                <p id="order-total-note">Choose food and quantities to calculate your order.</p>
+              </div>
+              <input type="hidden" name="order_summary" id="order-summary">
+              <input type="hidden" name="estimated_total" id="estimated-total" value="UGX 0">
+            </div>
           </div>
 
           <fieldset>
@@ -939,6 +978,74 @@
   <script>
     document.getElementById("year").textContent = new Date().getFullYear();
 
+    const orderItems = document.getElementById("order-items");
+    const orderTotal = document.getElementById("order-total");
+    const orderTotalNote = document.getElementById("order-total-note");
+    const orderSummary = document.getElementById("order-summary");
+    const estimatedTotal = document.getElementById("estimated-total");
+    const ugx = amount => "UGX " + amount.toLocaleString("en-UG");
+
+    function updateOrderTotal() {
+      let total = 0;
+      let hasUnpricedItem = false;
+      const lines = [];
+
+      orderItems.querySelectorAll(".order-item-row").forEach(row => {
+        const select = row.querySelector(".order-food");
+        const quantityInput = row.querySelector(".order-quantity");
+        const option = select.options[select.selectedIndex];
+        const quantity = Math.max(1, Number.parseInt(quantityInput.value, 10) || 1);
+        if (!select.value) return;
+
+        const priceText = option.dataset.price;
+        if (priceText === undefined || priceText === "") {
+          hasUnpricedItem = true;
+          lines.push(`${select.value} x ${quantity} — price to be confirmed`);
+        } else {
+          const price = Number(priceText);
+          const lineTotal = price * quantity;
+          total += lineTotal;
+          lines.push(`${select.value} x ${quantity} @ ${ugx(price)} = ${ugx(lineTotal)}`);
+        }
+      });
+
+      const hasSelection = lines.length > 0;
+      orderTotal.textContent = hasSelection ? ugx(total) : "UGX 0";
+      if (!hasSelection) {
+        orderTotalNote.textContent = "Choose food and quantities to calculate your order.";
+      } else if (hasUnpricedItem) {
+        orderTotalNote.textContent = "Some selected items have no fixed price. The displayed amount is a partial estimate; the restaurant must confirm the final total.";
+      } else {
+        orderTotalNote.textContent = "Estimated subtotal for the selected items. Delivery charges, if any, are not included.";
+      }
+      orderSummary.value = lines.join("; ") || "No items selected";
+      estimatedTotal.value = hasUnpricedItem ? `${ugx(total)} (partial estimate; final price to be confirmed)` : ugx(total);
+    }
+
+    function addOrderRow() {
+      const firstRow = orderItems.querySelector(".order-item-row");
+      const row = firstRow.cloneNode(true);
+      row.querySelector(".order-food").selectedIndex = 0;
+      row.querySelector(".order-quantity").value = 1;
+      orderItems.appendChild(row);
+      updateOrderTotal();
+    }
+
+    document.getElementById("add-order-item").addEventListener("click", addOrderRow);
+    orderItems.addEventListener("input", updateOrderTotal);
+    orderItems.addEventListener("change", updateOrderTotal);
+    orderItems.addEventListener("click", event => {
+      if (!event.target.classList.contains("remove-order-item")) return;
+      const rows = orderItems.querySelectorAll(".order-item-row");
+      if (rows.length > 1) event.target.closest(".order-item-row").remove();
+      else {
+        rows[0].querySelector(".order-food").selectedIndex = 0;
+        rows[0].querySelector(".order-quantity").value = 1;
+      }
+      updateOrderTotal();
+    });
+    updateOrderTotal();
+
     function valuesFor(form, name) {
       return Array.from(form.querySelectorAll(`[name="${name}"]`))
         .filter(field => !["checkbox", "radio"].includes(field.type) || field.checked)
@@ -971,6 +1078,16 @@
           "Your email app should open with your message. Review it and press Send to deliver it.";
         window.location.href = mailto;
       });
+
+      if (form.id === "order-form") {
+        form.addEventListener("reset", () => {
+          setTimeout(() => {
+            const rows = orderItems.querySelectorAll(".order-item-row");
+            rows.forEach((row, index) => { if (index > 0) row.remove(); });
+            updateOrderTotal();
+          }, 0);
+        });
+      }
     });
   </script>
 </body>
